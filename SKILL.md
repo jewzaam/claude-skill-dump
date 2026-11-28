@@ -190,7 +190,7 @@ Everything is already injected at the top of this skill under **Pre-flight inven
 Two gates to read from the injections:
 
 1. **Cross-project repo gates** — two independent checks from the pre-flight output:
-   - **Ownership**: `APPLICABLE` means the local repo is the owner's own. `CONTRIBUTOR` means someone else's repo (for example an agent account's): dispatch the standards and knowledgebase subagents as usual, but those changes reach the owner only as a pull request (see Step 4). `NOT_APPLICABLE` (no origin remote): skip standards and knowledgebase subagents and carry the reason into the report's `Skipped` section.
+   - **Ownership**: `APPLICABLE` means the local repo is the owner's own. `CONTRIBUTOR` means someone else's repo (for example an agent account's): dispatch the standards and knowledgebase subagents as usual, but those changes reach the owner only as a pull request (see Step 4). `NOT_APPLICABLE` (a child repo with no origin remote, in multi-repo mode): skip standards and knowledgebase subagents and carry the reason into the report's `Skipped` section.
    - **Availability**: if `STANDARDS: NOT_FOUND`, skip the standards subagent. If `KNOWLEDGEBASE: NOT_FOUND`, skip the knowledgebase subagent. Carry `NOT_FOUND` into the report's `Skipped` section. Use the resolved absolute path from the `STANDARDS:`/`KNOWLEDGEBASE:` line (not a hardcoded `~/source/` path) for all downstream references.
 2. **Agent-file authority** — determine which of `CLAUDE.md` or `AGENTS.md` is the authoritative one for this repo. Never both. Rules, in order:
    - If only one of the two files exists in the root listing, that file is authoritative.
@@ -352,7 +352,7 @@ The report itself is one thing: **what changed where**. Paths only. The user rea
 - <nugget that didn't fit anywhere>
 - <duplicate-agent-file collapse flagged in Step 1, if applicable>
 
-Next step: run `/commit` to capture these changes before the context resets. Changes in ~/source/standards/ and ~/source/knowledgebase/ commit separately (different repos, one commit each). If ownership was `CONTRIBUTOR`: commit those on a branch, push it to your own fork, and open a pull request against STANDARDS_REMOTE_HTTPS / KNOWLEDGEBASE_REMOTE_HTTPS. Never push to the owner's origin.
+Next step: run `/commit` to capture these changes before the context resets. Changes in ~/source/standards/ and ~/source/knowledgebase/ commit separately (different repos, one commit each). If ownership was `CONTRIBUTOR`: commit those on a branch, push it to your own fork, and open a pull request against STANDARDS_REMOTE_HTTPS / KNOWLEDGEBASE_REMOTE_HTTPS. Never push to the owner's origin. (This is the user's step; the skill itself still never commits.)
 ```
 
 No commentary on significance, no per-file section breakdown, no diff content. If a target had no changes, omit it.
@@ -384,7 +384,7 @@ When a nugget plausibly belongs to multiple targets, use these rules. Wherever t
 ## Edge cases
 
 - **Multi-repo parent directory**: Step 0 handles this. The skill detects child repos, runs pre-flight per repo, and processes all session-relevant repos in one invocation.
-- **Multi-repo with mixed ownership**: Some child repos user-owned, others not. Cross-project targets (standards, knowledgebase) are written if **any** session-relevant child repo is `APPLICABLE` or `CONTRIBUTOR`; if none is `APPLICABLE`, they go upstream as a pull request. Per-repo targets are written regardless of ownership.
+- **Multi-repo with mixed ownership**: Child repos differ in ownership (`APPLICABLE`, `CONTRIBUTOR`, `NOT_APPLICABLE`). Cross-project targets (standards, knowledgebase) are written if **any** session-relevant child repo is `APPLICABLE` or `CONTRIBUTOR`; if none is `APPLICABLE`, they go upstream as a pull request. Per-repo targets are written regardless of ownership.
 - **Multi-repo with no session activity in any child repo**: Report "no durable knowledge identified" and exit, same as empty inventory.
 - **Agent-file authority cases** are handled in Step 1 (single-repo) or Step 0c (multi-repo). The bare "neither exists" case is also handled there (create `CLAUDE.md` by default).
 - **No README.md exists**: create one only if there is user-facing content worth persisting. Skip creation for purely internal nuggets.
