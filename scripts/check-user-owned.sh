@@ -14,13 +14,13 @@
 #
 #   single-repo:
 #     MODE: single
-#     OWNERSHIP: APPLICABLE|NOT_APPLICABLE: <reason>
+#     OWNERSHIP: APPLICABLE|CONTRIBUTOR: <reason>|NOT_APPLICABLE: <reason>
 #     STANDARDS: <absolute-path>|NOT_FOUND
 #     KNOWLEDGEBASE: <absolute-path>|NOT_FOUND
 #
 #   multi-repo:
 #     MODE: multi
-#     REPO: <name> APPLICABLE|NOT_APPLICABLE: <reason>
+#     REPO: <name> APPLICABLE|CONTRIBUTOR: <reason>|NOT_APPLICABLE: <reason>
 #     ...
 #     STANDARDS: <absolute-path>|NOT_FOUND
 #     KNOWLEDGEBASE: <absolute-path>|NOT_FOUND
@@ -37,7 +37,8 @@ check_owner() {
   owner=${owner##*[/:]}
   case "$owner" in
     jewzaam|nmalik) echo "APPLICABLE" ;;
-    *) echo "NOT_APPLICABLE: origin owner '$owner' is not a user-owned repo" ;;
+    # Anyone else may still contribute; the owner vets it as a pull request.
+    *) echo "CONTRIBUTOR: origin owner '$owner' is not the owner; standards/knowledgebase changes go upstream as a pull request" ;;
   esac
 }
 
