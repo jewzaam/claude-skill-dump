@@ -57,8 +57,8 @@ ${CLAUDE_SKILL_DIR}/scripts/check-user-owned.sh:
 
 Output format depends on mode:
 
-- `MODE: single` + `OWNERSHIP: APPLICABLE|NOT_APPLICABLE: <reason>` — CWD is a git repo.
-- `MODE: multi` + one `REPO: <name> APPLICABLE|NOT_APPLICABLE: <reason>` per child repo — CWD is a parent directory containing child repos.
+- `MODE: single` + `OWNERSHIP: APPLICABLE|CONTRIBUTOR: <reason>|NOT_APPLICABLE: <reason>` — CWD is a git repo.
+- `MODE: multi` + one `REPO: <name> APPLICABLE|CONTRIBUTOR: <reason>|NOT_APPLICABLE: <reason>` per child repo — CWD is a parent directory containing child repos.
 - `MODE: none` — no git repo at CWD and no child repos found.
 
 All modes except `none` also emit:
@@ -128,7 +128,7 @@ When CWD is a parent directory containing child repos (e.g., a sandbox or monore
 
 **0c. Per-repo environment detection.** Apply Step 1 logic (agent-file authority, ownership gate) independently per child repo using that repo's pre-flight results.
 
-**0d. Inventory and route.** Build the session knowledge inventory (Step 2 logic) once across the whole session, but route each nugget to the specific child repo it pertains to — the repo whose code, gotcha, or workflow the nugget describes. Cross-project targets (`~/source/standards/`, `~/source/knowledgebase/`) are shared: the ownership gate passes if **any** session-relevant child repo is user-owned. Duplicate-check per the usual Step 2 rules: grep each target file for the concept before adding it to the routing map.
+**0d. Inventory and route.** Build the session knowledge inventory (Step 2 logic) once across the whole session, but route each nugget to the specific child repo it pertains to — the repo whose code, gotcha, or workflow the nugget describes. Cross-project targets (`~/source/standards/`, `~/source/knowledgebase/`) are shared: the ownership gate passes if **any** session-relevant child repo is `APPLICABLE` or `CONTRIBUTOR` (pull request only when none is `APPLICABLE`). Duplicate-check per the usual Step 2 rules: grep each target file for the concept before adding it to the routing map.
 
 The routing map in multi-repo mode groups by repo:
 
@@ -190,7 +190,7 @@ Everything is already injected at the top of this skill under **Pre-flight inven
 Two gates to read from the injections:
 
 1. **Cross-project repo gates** — two independent checks from the pre-flight output:
-   - **Ownership**: if `OWNERSHIP: NOT_APPLICABLE`, skip standards and knowledgebase subagents and carry the reason into the report's `Skipped` section.
+   - **Ownership**: `APPLICABLE` means the local repo is the owner's own. `CONTRIBUTOR` means someone else's repo (for example an agent account's): dispatch the standards and knowledgebase subagents as usual, but those changes reach the owner only as a pull request (see Step 4). `NOT_APPLICABLE` (no origin remote): skip standards and knowledgebase subagents and carry the reason into the report's `Skipped` section.
    - **Availability**: if `STANDARDS: NOT_FOUND`, skip the standards subagent. If `KNOWLEDGEBASE: NOT_FOUND`, skip the knowledgebase subagent. Carry `NOT_FOUND` into the report's `Skipped` section. Use the resolved absolute path from the `STANDARDS:`/`KNOWLEDGEBASE:` line (not a hardcoded `~/source/` path) for all downstream references.
 2. **Agent-file authority** — determine which of `CLAUDE.md` or `AGENTS.md` is the authoritative one for this repo. Never both. Rules, in order:
    - If only one of the two files exists in the root listing, that file is authoritative.
@@ -209,8 +209,8 @@ Before dispatching subagents, the main thread must inventory what the session co
 - **Workflow commands and recipes** (build, test, lint, deploy) that worked (→ authoritative agent file, and README.md if humans also run them)
 - **User-facing features added or changed** (→ README.md)
 - **Install, setup, or usage changes** (→ README.md)
-- **Coding standards** that emerged or were enforced (→ `docs/standards/` if project-local, `~/source/standards/` if cross-project and local repo is user-owned)
-- **Vendor quirks, tool internals, API behaviors, discovered failure modes** — descriptive facts about how an outside thing works (→ `~/source/knowledgebase/` if cross-project and local repo is user-owned; else the authoritative agent file). This is the descriptive counterpart to standards: route here when the nugget is "X behaves this way", not "write code this way".
+- **Coding standards** that emerged or were enforced (→ `docs/standards/` if project-local, `~/source/standards/` if cross-project and ownership is `APPLICABLE` or `CONTRIBUTOR`)
+- **Vendor quirks, tool internals, API behaviors, discovered failure modes** — descriptive facts about how an outside thing works (→ `~/source/knowledgebase/` if cross-project and ownership is `APPLICABLE` or `CONTRIBUTOR`; else the authoritative agent file). This is the descriptive counterpart to standards: route here when the nugget is "X behaves this way", not "write code this way".
 - **Bugs, fixes, error/cause pairs** worth recording (→ `docs/<topic>.md` if recurrence-prone, e.g., `docs/troubleshooting.md`)
 - **Open questions, deferred work, known issues** (→ `docs/<topic>.md` or README.md)
 
@@ -254,8 +254,8 @@ Targets and their subagent scopes:
 | Authoritative agent file (`CLAUDE.md` **or** `AGENTS.md`, never both) | Agent-facing conventions, gotchas, workflows, commands. Step 1 already selected which of the two is authoritative — write only to that one. |
 | `README.md` | Human-facing: what the project does, install, usage, examples, recent user-visible changes. |
 | `docs/standards/` | Project-local coding standards that emerged. Topic-scoped filenames only. |
-| `~/source/standards/` | Cross-project **prescriptive** patterns ("do it this way"). **Only if local repo is user-owned** (per `${CLAUDE_SKILL_DIR}/scripts/check-user-owned.sh`). The subagent must read `~/source/standards/CLAUDE.md` first — that file is the index of which topic lives in which file. Route each nugget to the correct existing file rather than guessing from the shallow pre-flight listing. Report change with TL;DR per user's global rules. **Do not run any quality checks** in `~/source/standards/` — see the out-of-repo rule below. |
-| `~/source/knowledgebase/` | Cross-project **descriptive** facts ("this is how X works") — vendor quirks, tool internals, API taxonomies, discovered failure modes. **Only if local repo is user-owned** (same gate as standards). The subagent must read `~/source/knowledgebase/CLAUDE.md` first — it is the topic→file index. Route each nugget to the correct existing file rather than guessing from the shallow listing. If the nugget is hybrid (has both a rule and the mechanics behind it), the prescriptive half goes to standards and the descriptive half here, each cross-linking the other via the provided HTTPS URLs. Report change with TL;DR per user's global rules. **Do not run any quality checks** in `~/source/knowledgebase/` — see the out-of-repo rule below. |
+| `~/source/standards/` | Cross-project **prescriptive** patterns ("do it this way"). **Only if ownership is `APPLICABLE` or `CONTRIBUTOR`** (per `${CLAUDE_SKILL_DIR}/scripts/check-user-owned.sh`). The subagent must read `~/source/standards/CLAUDE.md` first — that file is the index of which topic lives in which file. Route each nugget to the correct existing file rather than guessing from the shallow pre-flight listing. Report change with TL;DR per user's global rules. **Do not run any quality checks** in `~/source/standards/` — see the out-of-repo rule below. |
+| `~/source/knowledgebase/` | Cross-project **descriptive** facts ("this is how X works") — vendor quirks, tool internals, API taxonomies, discovered failure modes. **Only if ownership is `APPLICABLE` or `CONTRIBUTOR`** (same gate as standards). The subagent must read `~/source/knowledgebase/CLAUDE.md` first — it is the topic→file index. Route each nugget to the correct existing file rather than guessing from the shallow listing. If the nugget is hybrid (has both a rule and the mechanics behind it), the prescriptive half goes to standards and the descriptive half here, each cross-linking the other via the provided HTTPS URLs. Report change with TL;DR per user's global rules. **Do not run any quality checks** in `~/source/knowledgebase/` — see the out-of-repo rule below. |
 | `docs/<topic>.md` | Troubleshooting, runbooks, design notes. Topic-scoped filenames only — never `LEARNINGS.md`, `NOTES.md`, or other catch-alls. Do not auto-create a decisions log; see routing heuristics. |
 
 Each subagent prompt must include:
@@ -352,7 +352,7 @@ The report itself is one thing: **what changed where**. Paths only. The user rea
 - <nugget that didn't fit anywhere>
 - <duplicate-agent-file collapse flagged in Step 1, if applicable>
 
-Next step: run `/commit` to capture these changes before the context resets. Changes in ~/source/standards/ and ~/source/knowledgebase/ commit separately (different repos, one commit each).
+Next step: run `/commit` to capture these changes before the context resets. Changes in ~/source/standards/ and ~/source/knowledgebase/ commit separately (different repos, one commit each). If ownership was `CONTRIBUTOR`: commit those on a branch, push it to your own fork, and open a pull request against STANDARDS_REMOTE_HTTPS / KNOWLEDGEBASE_REMOTE_HTTPS. Never push to the owner's origin.
 ```
 
 No commentary on significance, no per-file section breakdown, no diff content. If a target had no changes, omit it.
@@ -361,18 +361,18 @@ No commentary on significance, no per-file section breakdown, no diff content. I
 
 When a nugget plausibly belongs to multiple targets, use these rules. Wherever this section says "agent file", it means the **authoritative** file chosen in Step 1 — CLAUDE.md or AGENTS.md, exactly one.
 
-- **Convention enforced by code review or linter** → `docs/standards/` (project) or `~/source/standards/` (cross-project, local repo user-owned only). Mention in the agent file only if agents need a reminder.
+- **Convention enforced by code review or linter** → `docs/standards/` (project) or `~/source/standards/` (cross-project, ownership `APPLICABLE` or `CONTRIBUTOR`). Mention in the agent file only if agents need a reminder.
 - **Workflow command discovered** → agent file (so agents reuse), and README.md (if humans also run it).
 - **Gotcha specific to this repo's environment** → agent file only.
-- **Gotcha that recurs across user's repos** → if local repo (cwd) is user-owned, route by shape: a *rule* ("always do X") goes under `~/source/standards/`; a *behavior fact* ("vendor/tool Y does Z") goes under `~/source/knowledgebase/`. Else agent file. To find the right file, **read the target repo's `CLAUDE.md`** — each is the index that maps topics to files. Do not guess from the shallow root listing alone.
-- **Vendor quirk / tool internal / API behavior** (descriptive, recurs across repos) → `~/source/knowledgebase/` if local repo is user-owned, else agent file. Never standards — standards is prescriptive only.
+- **Gotcha that recurs across user's repos** → if ownership is `APPLICABLE` or `CONTRIBUTOR`, route by shape: a *rule* ("always do X") goes under `~/source/standards/`; a *behavior fact* ("vendor/tool Y does Z") goes under `~/source/knowledgebase/`. Else agent file. To find the right file, **read the target repo's `CLAUDE.md`** — each is the index that maps topics to files. Do not guess from the shallow root listing alone.
+- **Vendor quirk / tool internal / API behavior** (descriptive, recurs across repos) → `~/source/knowledgebase/` if ownership is `APPLICABLE` or `CONTRIBUTOR`, else agent file. Never standards — standards is prescriptive only.
 - **User preference** (e.g., "always use X over Y") → agent file if repo-specific. `~/.claude/CLAUDE.md` is **out of scope** for this skill (user manages globally).
 - **Architectural decision** → agent file under a "Design notes" section, **only if the user explicitly asks during the dump**. Do not auto-create a decisions log directory or scaffold. Decisions documents go stale fast and the user does not maintain them.
 
 ## Guardrails
 
 - **Do not write to `~/.claude/`** — that is global user config, managed elsewhere.
-- **Do not modify `~/source/standards/` or `~/source/knowledgebase/` when no user-owned repo is in scope.** In single-repo mode, "in scope" means the local repo (cwd). In multi-repo mode, it means any session-relevant child repo. Both capture material from the user's own work; updates from external repos would mix in unvetted content.
+- **Do not modify `~/source/standards/` or `~/source/knowledgebase/` when no repo in scope has an origin** (every one `NOT_APPLICABLE`). In single-repo mode, "in scope" means the local repo (cwd). In multi-repo mode, it means any session-relevant child repo. Material from a `CONTRIBUTOR` repo is not yet vetted by the owner: it reaches the owner's repos only as a pull request, never by a push to their origin.
 - **Do not commit.** This skill only writes files; commits are a separate, deliberate action by the user.
 - **Do not run quality checks against out-of-repo targets.** For any file outside the local repo (cwd) — `~/source/standards/` in particular — no `make check`, lint, tests, reachability scripts, formatters, or pre-commit hooks. These prompt the user and derail the dump's batch behavior. The user runs those checks in a separate session when they review the standards changes.
 - **Do not fabricate rationale.** If a nugget's "why" is unclear from the session, omit the rationale or list the gap under `Suggested follow-ups` — invented reasons rot the doc.
@@ -384,7 +384,7 @@ When a nugget plausibly belongs to multiple targets, use these rules. Wherever t
 ## Edge cases
 
 - **Multi-repo parent directory**: Step 0 handles this. The skill detects child repos, runs pre-flight per repo, and processes all session-relevant repos in one invocation.
-- **Multi-repo with mixed ownership**: Some child repos user-owned, others not. Cross-project targets (standards, knowledgebase) are gated on whether **any** session-relevant child repo is user-owned. Per-repo targets are written regardless of ownership.
+- **Multi-repo with mixed ownership**: Some child repos user-owned, others not. Cross-project targets (standards, knowledgebase) are written if **any** session-relevant child repo is `APPLICABLE` or `CONTRIBUTOR`; if none is `APPLICABLE`, they go upstream as a pull request. Per-repo targets are written regardless of ownership.
 - **Multi-repo with no session activity in any child repo**: Report "no durable knowledge identified" and exit, same as empty inventory.
 - **Agent-file authority cases** are handled in Step 1 (single-repo) or Step 0c (multi-repo). The bare "neither exists" case is also handled there (create `CLAUDE.md` by default).
 - **No README.md exists**: create one only if there is user-facing content worth persisting. Skip creation for purely internal nuggets.
